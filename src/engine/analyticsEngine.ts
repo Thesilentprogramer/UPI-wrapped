@@ -1,3 +1,4 @@
+import { buildCloseCircle, p2pIdentityKey } from './closeCircle';
 import {
   SOURCE_LABELS,
   type Category,
@@ -281,7 +282,7 @@ export function computeWrappedSummary(
 
   for (const tx of realTxs) {
     if (tx.category !== 'Friends & P2P') continue;
-    uniqueFriendNames.add(tx.cleanMerchant);
+    uniqueFriendNames.add(p2pIdentityKey(tx));
     if (tx.type === 'DEBIT') {
       totalP2POut += tx.amount;
       const prev = p2pOutMap.get(tx.cleanMerchant) || { amount: 0, count: 0 };
@@ -659,6 +660,7 @@ export function computeWrappedSummary(
       totalP2POut,
       totalP2PIn,
       uniqueFriends: uniqueFriendNames.size,
+      circle: buildCloseCircle(realTxs),
     },
     subscriptions,
     totalAnnualSubscriptions,
