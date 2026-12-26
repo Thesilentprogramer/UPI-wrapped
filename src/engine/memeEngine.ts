@@ -138,16 +138,40 @@ export function getMemeForCard(
     }
 
     case '12-friends': {
+      const circle = summary.friends.circle ?? [];
+      const banker = circle.find((m) => m.role === 'banker');
+      const payer = circle.find((m) => m.role === 'always-paying');
+      const ride = circle.find((m) => m.role === 'ride-or-die');
       const top = summary.friends.topPaid[0];
-      const friendLabel = top ? maskName(top.name, hideNames) : 'the squad';
+      if (savage && payer) {
+        const label = maskName(payer.name, hideNames);
+        return {
+          id: 'human-atm',
+          emoji: '🤝💸',
+          template: 'Group Trip Ka Human ATM',
+          caption: hideAmounts
+            ? `${label} still owes you a "GPay tonight".`
+            : `${formatINRCompact(payer.sentAmount)} to ${label}, ${formatINRCompact(payer.receivedAmount)} back.`,
+        };
+      }
+      if (banker) {
+        const label = maskName(banker.name, hideNames);
+        return {
+          id: 'human-atm',
+          emoji: '🏦',
+          template: 'Bank of Dost',
+          caption: hideAmounts
+            ? `${label} keeps the lights on, ${banker.receivedCount}× this year.`
+            : `${label} has fronted you ${formatINRCompact(banker.receivedAmount)}.`,
+        };
+      }
+      const label = ride ? maskName(ride.name, hideNames) : top ? maskName(top.name, hideNames) : 'the squad';
       return {
         id: 'human-atm',
         emoji: '🤝💸',
         template: 'Group Trip Ka Human ATM',
-        caption: savage
-          ? hideAmounts
-            ? `${friendLabel} still owes you a "GPay tonight".`
-            : `${formatINRCompact(top?.amount || summary.friends.totalP2POut)} sent to ${friendLabel}.`
+        caption: ride
+          ? `${ride.interactions} payments with ${label} across ${ride.activeMonths} months.`
           : `Shared splits across ${summary.friends.uniqueFriends} contacts.`,
       };
     }

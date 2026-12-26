@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { SOURCE_LABELS, type UploadedFileStatus } from '../../types/wrapped';
 import { ExportGuideTabs } from '../upload/ExportGuideTabs';
+import { HoldToConfirmButton } from '../ui/HoldToConfirmButton';
 import {
   downloadGmailAttachmentAsFile,
   getSavedGoogleClientId,
@@ -109,7 +110,6 @@ export function StatementDropzone({
   const [isDragging, setIsDragging] = useState(false);
   const [passwordDrafts, setPasswordDrafts] = useState<Record<string, string>>({});
   const [expandedSkippedIds, setExpandedSkippedIds] = useState<Set<string>>(new Set());
-  const [confirmPanic, setConfirmPanic] = useState(false);
 
   const toggleSkipped = (fileId: string) => {
     setExpandedSkippedIds((prev) => {
@@ -858,28 +858,15 @@ export function StatementDropzone({
 
             <div className="flex items-center justify-between gap-3 border-t border-outline-variant/60 pt-3">
               <span className="text-[11px] text-on-surface-variant">
-                Clear IndexedDB, CacheStorage, local prefs &amp; revoke Gmail token.
+                Hold to wipe IndexedDB, CacheStorage, local prefs &amp; Gmail token.
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!confirmPanic) {
-                    setConfirmPanic(true);
-                    return;
-                  }
-                  setConfirmPanic(false);
-                  onPanicWipe();
-                }}
-                onBlur={() => setConfirmPanic(false)}
-                className={`press-scale shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer ${
-                  confirmPanic
-                    ? 'bg-coral text-[#2A0505]'
-                    : 'border border-coral/35 bg-coral/10 text-coral hover:bg-coral/20'
-                }`}
-              >
-                <ShieldAlert className="h-3.5 w-3.5" />
-                {confirmPanic ? 'Confirm Wipe?' : 'Panic Wipe'}
-              </button>
+              <HoldToConfirmButton
+                label="Hold to Wipe"
+                holdingLabel="Keep holding…"
+                onConfirm={onPanicWipe}
+                icon={<ShieldAlert className="h-3.5 w-3.5" />}
+                className="shrink-0"
+              />
             </div>
           </section>
 

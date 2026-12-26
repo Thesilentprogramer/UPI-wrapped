@@ -61,6 +61,7 @@ import {
 } from './components/vault/VaultPassphraseModal';
 import { ColumnMapperModal } from './components/upload/ColumnMapperModal';
 import { InsightsChatbot } from './components/chat/InsightsChatbot';
+import { HoldToConfirmButton } from './components/ui/HoldToConfirmButton';
 import { terminateSmolVlmWorker } from './ai/smolvlmClient';
 import {
   consumeSharedFiles,
@@ -112,7 +113,6 @@ export default function App() {
     pendingImportEnvelope?: EncryptedVaultEnvelope;
   }>({ open: false, mode: 'setup' });
   const [activeGmailToken, setActiveGmailToken] = useState<string | null>(null);
-  const [confirmDrawerPanic, setConfirmDrawerPanic] = useState(false);
   const [mappingFileId, setMappingFileId] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [sharedNotice, setSharedNotice] = useState<string | null>(null);
@@ -568,7 +568,6 @@ export default function App() {
     setMerchantTags({});
     setSelfTerms([]);
     setShowAirplaneDrawer(false);
-    setConfirmDrawerPanic(false);
     setStage('landing');
     toast.success('Panic Wipe complete — all local data, caches & tokens cleared');
   };
@@ -890,25 +889,12 @@ export default function App() {
                   <span className="block text-[10px] font-semibold text-on-surface-variant">NETWORK REQUESTS</span>
                   <span className="font-mono text-xs text-primary tabular-nums">0 bytes sent</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!confirmDrawerPanic) {
-                      setConfirmDrawerPanic(true);
-                      return;
-                    }
-                    void handlePanicWipe();
-                  }}
-                  onBlur={() => setConfirmDrawerPanic(false)}
-                  className={`press-scale inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
-                    confirmDrawerPanic
-                      ? 'bg-coral text-[#2A0505]'
-                      : 'border border-coral/40 bg-coral/10 text-coral hover:bg-coral/20'
-                  }`}
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  {confirmDrawerPanic ? 'Confirm Wipe?' : 'Panic Wipe'}
-                </button>
+                <HoldToConfirmButton
+                  label="Hold to Wipe"
+                  holdingLabel="Keep holding…"
+                  onConfirm={() => void handlePanicWipe()}
+                  icon={<ShieldAlert className="h-3.5 w-3.5" />}
+                />
                 <button
                   type="button"
                   onClick={() => setShowAirplaneDrawer(false)}
