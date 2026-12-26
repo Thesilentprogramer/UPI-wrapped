@@ -156,8 +156,77 @@ const GENERIC_SKIP_TOKENS = new Set([
 ]);
 
 export function extractVpa(text: string): string | undefined {
-  const match = text.match(/\b([a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32})\b/);
-  return match ? match[1].toLowerCase() : undefined;
+  // Handles are alphanumeric (okhdfcbank, ybl, paytm); the local part may carry
+  // dots, hyphens and underscores but must not absorb the narration prefix
+  // ("UPI-name@oksbi") or the trailing "-412345678901-PAYMENT" tail.
+  const match = text.match(/([a-zA-Z0-9._-]{2,64})@([a-zA-Z][a-zA-Z0-9]{1,31})(?![a-zA-Z0-9.])/);
+  if (!match) return undefined;
+  let local = match[1];
+  // Drop a leading narration token glued on with - or / (UPI-, UPI/DR-, IMPS-)
+  local = local.replace(/^(?:upi|imps|neft|rtgs|dr|cr|rev|pay|payment|to|from)[-_/]+/i, '');
+  // Drop a leading reference number ("412345678901-name@oksbi")
+  local = local.replace(/^\d{6,}[-_]/, '');
+  // Bank narrations glue the payee name on with a hyphen; keep the real handle.
+  if (local.includes('-')) {
+    const tail = local.slice(local.lastIndexOf('-') + 1);
+    if (tail.length >= 3) local = tail;
+  }
+  if (local.length < 2) return undefined;
+  return `${local}@${match[2]}`.toLowerCase();
+}
+
+/** IFSC-shaped bank codes (SBIN0001234) are never a payee name. */
+const IFSC_LIKE = /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/;
+
+const BUSINESS_WORDS =
+  /\b(pvt|ltd|llp|inc|corp|india|tech|services|solutions|global|retail|online|pay|wallet|digital|store|mart|shop|enterprises|traders|agency|agencies|hospital|clinic|college|school|petrol|fuel|medical|hotel|restaurant|cafe|foods?|supermarket|kirana|general|stores)\b/i;
+
+/** Narration filler that reads like a name but never is one. */
+const NAME_NOISE = new Set([
+  'from', 'to', 'phone', 'mobile', 'number', 'payment', 'paid', 'sent', 'send',
+  'received', 'receive', 'transfer', 'transferred', 'upi', 'bank', 'account',
+  'acct', 'ref', 'txn', 'cash', 'self', 'other', 'others', 'collect', 'request',
+  'money', 'amount', 'credit', 'debit', 'app', 'user', 'customer', 'via', 'by',
+  'unknown', 'payee', 'merchant', 'store', 'shop',
+]);
+
+export function looksLikePersonName(value: string): boolean {
+  const words = value.trim().split(/\s+/);
+  if (words.length < 1 || words.length > 4) return false;
+  if (!words.every((w) => /^[A-Za-z][A-Za-z'.]{1,}$/.test(w))) return false;
+  if (words.some((w) => NAME_NOISE.has(w.toLowerCase().replace(/[.']/g, '')))) return false;
+  return !BUSINESS_WORDS.test(value);
+}
+
+const NON_NAME_HANDLES = new Set([
+  'pay', 'upi', 'support', 'help', 'info', 'noreply', 'billdesk', 'razorpay',
+  'payu', 'merchant', 'order', 'orders', 'refund', 'care', 'service', 'admin',
+]);
+
+/**
+ * Recovers a human name from the VPA when the narration carries no name of its
+ * own: "indulkarvivek17@oksbi" -> "Indulkarvivek", "vivek.indulkar@ok..." ->
+ * "Vivek Indulkar".
+ */
+export function nameFromVpa(vpa: string | undefined): string | undefined {
+  if (!vpa) return undefined;
+  const local = vpa.split('@')[0];
+  if (!local) return undefined;
+  // Merchant QR handles (paytmqr28100505…, bharatpe9…) are not names.
+  if (/^(paytmqr|bharatpe|qr|merchant|mab|razorpay|payu|q\d)/i.test(local)) return undefined;
+  const words = local
+    .replace(/\d+/g, ' ')
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (words.length < 3) return undefined;
+  const parts = words.split(/\s+/);
+  if (parts.length > 3) return undefined;
+  // Every part must be a pronounceable word, not a random QR token.
+  if (!parts.every((w) => w.length >= 3 && w.length <= 14 && /[aeiou]/i.test(w))) return undefined;
+  if (parts.some((w) => NON_NAME_HANDLES.has(w.toLowerCase()))) return undefined;
+  if (BUSINESS_WORDS.test(words)) return undefined;
+  return titleCase(words);
 }
 
 export function extractUtr(text: string): string | undefined {
@@ -201,26 +270,24 @@ function cleanRawName(raw: string): string {
     .replace(/credited\s+to\s+[x*\d]+/gi, ' ')
     .replace(/debited\s+from\s+[x*\d]+/gi, ' ')
     .replace(/x{2,}\d{2,}/gi, ' ')
-    .replace(/\b[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\b/g, ' ')
+    .replace(/[a-zA-Z0-9._]+@[a-zA-Z][a-zA-Z0-9]{1,31}(?![a-zA-Z0-9.])/g, ' ')
     .trim();
 
   // If slash-delimited bank narration (e.g. "ZOMATO/YESB/Zomato Ltd/Pay"), pick the most informative segment
-  if (s.includes('/')) {
+  if (s.includes('/') || s.includes('-')) {
     const parts = s
-      .split('/')
+      .split(/[/-]/)
       .map((p) => p.trim())
-      .filter((p) => p.length > 1 && !/^\d+$/.test(p) && !GENERIC_SKIP_TOKENS.has(p.toLowerCase()));
+      .filter(
+        (p) =>
+          p.length > 1 &&
+          !/^\d+$/.test(p) &&
+          !IFSC_LIKE.test(p) &&
+          !GENERIC_SKIP_TOKENS.has(p.toLowerCase())
+      );
     if (parts.length > 0) {
-      s = parts[0];
-    }
-  } else if (s.includes('-')) {
-    const parts = s
-      .split('-')
-      .map((p) => p.trim())
-      .filter((p) => p.length > 1 && !/^\d{6,}$/.test(p) && !GENERIC_SKIP_TOKENS.has(p.toLowerCase()));
-    if (parts.length > 0) {
-      // If first segment looks like a merchant or name, use it
-      s = parts[0];
+      // A segment that reads like a person wins over a bank or routing code.
+      s = parts.find((p) => looksLikePersonName(p)) ?? parts[0];
     }
   }
 
@@ -253,9 +320,14 @@ export function normalizeMerchant(
 
   // Check self-transfer terms (built-in + user provided names/VPAs)
   const matchesBuiltInSelf = SELF_TRANSFER_PATTERNS.some((re) => re.test(rawDescription));
+  // Whole-word (or exact VPA) match only: a shared surname must not turn a
+  // family member's transfer into a self-transfer.
   const matchesUserSelf = userSelfTerms.some((term) => {
     const t = term.trim().toLowerCase();
-    return t.length >= 2 && lower.includes(t);
+    if (t.length < 2) return false;
+    if (t.includes('@')) return vpa === t;
+    const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`, 'i').test(lower);
   });
 
   if (matchesBuiltInSelf || matchesUserSelf) {
@@ -283,7 +355,10 @@ export function normalizeMerchant(
     }
   }
 
-  const clean = cleanRawName(rawDescription);
+  let clean = cleanRawName(rawDescription);
+  const fromVpa = nameFromVpa(vpa);
+  // "UPI/412345678901/indulkarvivek17@oksbi" -> Indulkarvivek, not Unknown Payee
+  if (fromVpa && !looksLikePersonName(clean)) clean = fromVpa;
   const isLocal = LOCAL_MERCHANT_HINTS.test(clean) || LOCAL_MERCHANT_HINTS.test(rawDescription);
   const isAutopay = /\b(autopay|mandate|recurring|subscription|membership)\b/i.test(rawDescription);
 
@@ -310,14 +385,7 @@ export function normalizeMerchant(
   }
 
   // Heuristic: 2-3 alphabetic words without business suffixes look like a person (Friends & P2P)
-  const words = clean.split(/\s+/);
-  const looksLikePerson =
-    words.length >= 1 &&
-    words.length <= 3 &&
-    words.every((w) => /^[A-Za-z'.]+$/.test(w)) &&
-    !/\b(pvt|ltd|llp|inc|corp|india|tech|services|solutions|global|retail|online|pay|wallet|digital|store|mart|shop)\b/i.test(
-      clean
-    );
+  const looksLikePerson = looksLikePersonName(clean) || (Boolean(fromVpa) && clean === fromVpa);
 
   return {
     cleanMerchant: clean,
