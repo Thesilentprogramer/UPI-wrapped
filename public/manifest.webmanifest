@@ -1,0 +1,48 @@
+{
+  "name": "RupeeStory — UPI Wrapped",
+  "short_name": "RupeeStory",
+  "description": "100% client-side UPI & bank statement analyzer. Share PDFs straight from PhonePe, Google Pay, or Paytm.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121413",
+  "theme_color": "#121413",
+  "icons": [
+    {
+      "src": "/logos/ruppeestory_logo_mark.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "share_target": {
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "statements",
+          "accept": [
+            "application/pdf",
+            "text/csv",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
+            "text/html",
+            "application/json",
+            ".pdf",
+            ".csv",
+            ".xlsx",
+            ".xls",
+            ".html",
+            ".json"
+          ]
+        }
+      ]
+    }
+  }
+}
