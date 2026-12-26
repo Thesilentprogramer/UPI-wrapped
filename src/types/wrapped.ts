@@ -128,6 +128,21 @@ export interface FriendInsight {
   count: number;
 }
 
+export type CircleRole = 'ride-or-die' | 'banker' | 'always-paying' | 'even-steven' | 'regular';
+
+export interface CircleMember {
+  name: string;
+  sentAmount: number;
+  sentCount: number;
+  receivedAmount: number;
+  receivedCount: number;
+  interactions: number;
+  activeMonths: number;
+  lastDate: string;
+  closeness: number;
+  role: CircleRole;
+}
+
 export interface SubscriptionItem {
   merchant: string;
   monthlyAmount: number;
@@ -177,6 +192,7 @@ export interface WrappedSummary {
     totalP2POut: number;
     totalP2PIn: number;
     uniqueFriends: number;
+    circle: CircleMember[];
   };
   subscriptions: SubscriptionItem[];
   totalAnnualSubscriptions: number;
