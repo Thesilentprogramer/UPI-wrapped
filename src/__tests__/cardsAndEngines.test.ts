@@ -101,7 +101,8 @@ describe('soundtrackEngine', () => {
         persona: { ...base.persona, id },
       });
       expect(anthem.title.length).toBeGreaterThan(2);
-      expect(anthem.spotifySearchUrl).toContain('https://open.spotify.com/search/');
+      expect(anthem.youtubeWatchUrl).toContain('https://www.youtube.com/');
+      expect(anthem.youtubeEmbedUrl).toContain('https://www.youtube-nocookie.com/embed/');
       expect(anthem.youtubeSearchUrl).toContain('https://www.youtube.com/results?search_query=');
     }
   });
