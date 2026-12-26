@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Local environment & tooling
+.env
+.env.*
+!.env.example
+.wrangler/
+.vite/
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+*.local
+*.log
+npm-debug.log*
+
+# Internal planning notes
+upi-wrapped-plan.md
