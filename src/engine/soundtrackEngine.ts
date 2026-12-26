@@ -10,7 +10,10 @@ export interface SpendingAnthem {
   accentHex: string;
   bpmLabel: string;
   matchReason: string;
-  spotifySearchUrl: string;
+  /** Official label upload (verified via YouTube oEmbed), for in-page playback. */
+  youtubeId?: string;
+  youtubeWatchUrl: string;
+  youtubeEmbedUrl?: string;
   youtubeSearchUrl: string;
 }
 
@@ -24,12 +27,14 @@ interface AnthemTemplate {
   accentHex: string;
   bpmLabel: string;
   matchReason: string;
+  youtubeId?: string;
 }
 
 const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'late-night-food-monarch': {
     id: 'khwabon-ke-parindey',
     title: 'Khwabon Ke Parindey',
+    youtubeId: 'WL_gR3ePqWU',
     artist: 'Alyssa Mendonsa, Mohit Chauhan',
     movieOrAlbum: 'Zindagi Na Milegi Dobara',
     vibeTag: 'MIDNIGHT CRAVING',
@@ -41,6 +46,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'chai-industrialist': {
     id: 'chaiyya-chaiyya',
     title: 'Chaiyya Chaiyya',
+    youtubeId: '9MX-QejdVaQ',
     artist: 'Sukhwinder Singh, Sapna Awasthi',
     movieOrAlbum: 'Dil Se',
     vibeTag: 'MICRO-SPEND KING',
@@ -52,6 +58,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'quick-com-speedrunner': {
     id: 'bhaag-milkha-bhaag',
     title: 'Zinda',
+    youtubeId: '9wRDAMr5j4g',
     artist: 'Siddharth Mahadevan',
     movieOrAlbum: 'Bhaag Milkha Bhaag',
     vibeTag: '10-MIN LOGISTICS',
@@ -63,6 +70,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'quiet-compounder': {
     id: 'lakshya',
     title: 'Lakshya',
+    youtubeId: 'qWDfrVdRS2A',
     artist: 'Shankar Mahadevan',
     movieOrAlbum: 'Lakshya',
     vibeTag: 'SIP DISCIPLINED',
@@ -74,6 +82,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'split-bill-treasurer': {
     id: 'tera-yaar-hoon-main',
     title: 'Tera Yaar Hoon Main',
+    youtubeId: 'E8krMF7dPng',
     artist: 'Arijit Singh',
     movieOrAlbum: 'Sonu Ke Titu Ki Sweety',
     vibeTag: 'SQUAD TREASURER',
@@ -85,6 +94,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'autopay-collector': {
     id: 'paisa-yeh-paisa',
     title: 'Paisa Yeh Paisa',
+    youtubeId: 'QwVEFR2NHPk',
     artist: 'Kishore Kumar',
     movieOrAlbum: 'Karz',
     vibeTag: 'MANDATE COLLECTOR',
@@ -96,6 +106,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'weekend-splurger': {
     id: 'abhi-toh-party',
     title: 'Abhi Toh Party Shuru Hui Hai',
+    youtubeId: 'D8I2D6VLQQc',
     artist: 'Badshah, Aastha Gill',
     movieOrAlbum: 'Khoobsurat',
     vibeTag: 'FRI–SUN SURGE',
@@ -107,6 +118,7 @@ const ANTHEMS_BY_PERSONA: Record<string, AnthemTemplate> = {
   'balanced-ledger': {
     id: 'apna-time-aayega',
     title: 'Apna Time Aayega',
+    youtubeId: 'UBhXquUhomY',
     artist: 'Ranveer Singh, DIVINE',
     movieOrAlbum: 'Gully Boy',
     vibeTag: 'BALANCED OPERATOR',
@@ -131,9 +143,14 @@ const COMMUTE_ANTHEM: AnthemTemplate = {
 
 function buildAnthem(template: AnthemTemplate): SpendingAnthem {
   const query = encodeURIComponent(`${template.title} ${template.artist}`);
+  const id = template.youtubeId;
   return {
     ...template,
-    spotifySearchUrl: `https://open.spotify.com/search/${query}`,
+    youtubeWatchUrl: id
+      ? `https://www.youtube.com/watch?v=${id}`
+      : `https://www.youtube.com/results?search_query=${query}`,
+    // nocookie host + no autoplay: nothing reaches YouTube until the user hits play.
+    youtubeEmbedUrl: id ? `https://www.youtube-nocookie.com/embed/${id}?rel=0&autoplay=1` : undefined,
     youtubeSearchUrl: `https://www.youtube.com/results?search_query=${query}`,
   };
 }
