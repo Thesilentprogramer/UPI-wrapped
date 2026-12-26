@@ -1,9 +1,26 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+/**
+ * Excludes the oversized onnxruntime-web WASM asset (>25 MiB Cloudflare Pages limit).
+ * At runtime, @huggingface/transformers loads it from jsDelivr CDN (already allowed in CSP).
+ */
+function excludeOversizedOrtWasm(): Plugin {
+  return {
+    name: 'exclude-oversized-ort-wasm',
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (fileName.endsWith('.wasm') && fileName.includes('ort-wasm')) {
+          delete bundle[fileName];
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), excludeOversizedOrtWasm()],
   css: {
     postcss: {
       plugins: [],
@@ -11,6 +28,7 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    plugins: () => [excludeOversizedOrtWasm()],
   },
   build: {
     rollupOptions: {

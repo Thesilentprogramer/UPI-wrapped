@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --run
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Enforce Cloudflare Pages 25 MiB asset limit
+        run: |
+          oversized=$(find dist -type f -size +26214400c)
+          if [ -n "$oversized" ]; then
+            echo "Assets exceed Cloudflare Pages 25 MiB limit:"
+            echo "$oversized"
+            exit 1
+          fi
