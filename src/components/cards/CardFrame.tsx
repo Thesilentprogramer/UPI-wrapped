@@ -7,17 +7,26 @@ interface CardFrameProps {
   children: ReactNode;
   className?: string;
   background: string;
+  surfaceTone?: 'dark' | 'light';
+  showGrain?: boolean;
   fixedSize?: boolean;
+  padded?: boolean;
 }
 
 export function CardCanvas({
   children,
   className = '',
   background,
+  surfaceTone = 'dark',
+  showGrain = true,
+  padded = true,
 }: {
   children: ReactNode;
   className?: string;
   background: string;
+  surfaceTone?: 'dark' | 'light';
+  showGrain?: boolean;
+  padded?: boolean;
 }) {
   return (
     <div
@@ -26,14 +35,30 @@ export function CardCanvas({
         height: `${CARD_HEIGHT}px`,
         background,
       }}
-      className={`relative overflow-hidden select-none flex flex-col justify-between p-6 ${className}`}
+      className={`relative overflow-hidden select-none flex flex-col justify-between ${
+        padded ? 'p-6' : ''
+      } ${surfaceTone === 'light' ? 'poster-bezel-light' : 'poster-bezel'} ${className}`}
     >
+      {showGrain && (
+        <div
+          aria-hidden="true"
+          className="poster-grain absolute inset-0 z-[1]"
+        />
+      )}
       {children}
     </div>
   );
 }
 
-export function CardFrame({ children, className = '', background, fixedSize = false }: CardFrameProps) {
+export function CardFrame({
+  children,
+  className = '',
+  background,
+  surfaceTone = 'dark',
+  showGrain = true,
+  fixedSize = false,
+  padded = true,
+}: CardFrameProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -58,7 +83,13 @@ export function CardFrame({ children, className = '', background, fixedSize = fa
 
   if (fixedSize) {
     return (
-      <CardCanvas background={background} className={className}>
+      <CardCanvas
+        background={background}
+        surfaceTone={surfaceTone}
+        showGrain={showGrain}
+        padded={padded}
+        className={className}
+      >
         {children}
       </CardCanvas>
     );
@@ -73,9 +104,15 @@ export function CardFrame({ children, className = '', background, fixedSize = fa
           transform: `scale(${scale})`,
           transformOrigin: 'center center',
         }}
-        className="shrink-0 rounded-[20px] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
+        className="shrink-0 rounded-[22px] overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.58)]"
       >
-        <CardCanvas background={background} className={className}>
+        <CardCanvas
+          background={background}
+          surfaceTone={surfaceTone}
+          showGrain={showGrain}
+          padded={padded}
+          className={className}
+        >
           {children}
         </CardCanvas>
       </div>
