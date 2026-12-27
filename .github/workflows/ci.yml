@@ -27,8 +27,6 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
-        env:
-          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
 
       - name: Guard against oversized assets
         run: |

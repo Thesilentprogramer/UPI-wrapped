@@ -8,13 +8,14 @@ import {
   type VaultSnapshot,
 } from '../security/cryptoVault';
 import { scrubFreeTextPii, scrubTransactionsForVault } from '../security/piiScrubber';
-import { revokeGmailToken } from './gmailFetcher';
 
 const VAULT_DB_NAME = 'rupeestory_vault_v2';
 const LEGACY_VAULT_DB_NAME = 'rupeestory_vault_v1';
 const VAULT_STORE_NAME = 'envelopes';
 const VAULT_KEY = 'primary';
 const VAULT_PREF_KEY = 'rupeestory_vault_enabled';
+// Gmail OAuth import was removed, but anyone who used it still has this key on
+// disk. Panic Wipe promises to clear everything, so it stays.
 const GMAIL_CLIENT_ID_KEY = 'rupeestory_gmail_client_id';
 
 export type { EncryptedVaultEnvelope, VaultKeySession, VaultSnapshot };
@@ -191,10 +192,7 @@ export async function clearVault(): Promise<void> {
   await Promise.all([deleteDatabase(VAULT_DB_NAME), deleteDatabase(LEGACY_VAULT_DB_NAME)]);
 }
 
-export async function panicWipeAllData(gmailToken?: string | null): Promise<void> {
-  if (gmailToken) {
-    revokeGmailToken(gmailToken);
-  }
+export async function panicWipeAllData(): Promise<void> {
   await clearVault();
   if (typeof caches !== 'undefined') {
     try {

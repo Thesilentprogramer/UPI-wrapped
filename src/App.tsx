@@ -112,7 +112,6 @@ export default function App() {
     mode: VaultModalMode;
     pendingImportEnvelope?: EncryptedVaultEnvelope;
   }>({ open: false, mode: 'setup' });
-  const [activeGmailToken, setActiveGmailToken] = useState<string | null>(null);
   const [mappingFileId, setMappingFileId] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [sharedNotice, setSharedNotice] = useState<string | null>(null);
@@ -557,8 +556,7 @@ export default function App() {
 
   const handlePanicWipe = async () => {
     terminateSmolVlmWorker();
-    await panicWipeAllData(activeGmailToken);
-    setActiveGmailToken(null);
+    await panicWipeAllData();
     setVaultSession(null);
     setVaultMeta(null);
     setVaultEnabledState(false);
@@ -953,7 +951,6 @@ export default function App() {
               onImportVaultBackup={(file) => void handleImportVaultBackup(file)}
               onClearVault={() => void handleClearVault()}
               onPanicWipe={() => void handlePanicWipe()}
-              onGmailTokenChange={setActiveGmailToken}
               installPrompt={installPrompt}
               onInstallPwa={() => void handleInstallPwa()}
               sharedNotice={sharedNotice}
@@ -1022,7 +1019,7 @@ export default function App() {
         <footer className="border-t border-outline-variant pt-4 pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-on-surface-variant">
           <span className="inline-flex items-center gap-2">
             <BarChart3 className="h-3.5 w-3.5 text-primary" />
-            RupeeStory — 100% client-side engine (pdfjs-dist, PapaParse, SheetJS, Gmail REST API).
+            RupeeStory — 100% client-side engine (pdfjs-dist, PapaParse, SheetJS).
           </span>
           <span>
             Independent personal finance tool. Not affiliated with PhonePe, Google Pay, Paytm, or NPCI.

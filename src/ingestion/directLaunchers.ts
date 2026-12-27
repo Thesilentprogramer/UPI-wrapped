@@ -7,9 +7,6 @@ export const GMAIL_STATEMENT_SEARCH_URL =
 export const GOOGLE_PAY_TAKEOUT_URL =
   'https://takeout.google.com/settings/takeout/custom/google_pay';
 
-export const GOOGLE_CLOUD_CREDENTIALS_URL =
-  'https://console.cloud.google.com/apis/credentials';
-
 export const DIRECT_LAUNCHERS = [
   {
     id: 'gmail-search',

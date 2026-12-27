@@ -14,7 +14,6 @@ import {
   ClipboardPaste,
   FileUp,
   Lock,
-  Mail,
   Play,
   Share2,
   Upload,
@@ -68,13 +67,6 @@ const FAN_INDICES = [
 ];
 
 const INGEST_LANES = [
-  {
-    id: 'gmail',
-    title: '1-Click Gmail Auto-Fetch',
-    subtitle: 'Browser-only OAuth pulls statement PDFs directly',
-    Icon: Mail,
-    accent: 'text-primary',
-  },
   {
     id: 'drop',
     title: 'Multi-File PDF & CSV Drop',
@@ -198,7 +190,7 @@ export function LandingTrust({
             </h1>
 
             <p className="text-base text-on-surface-variant leading-relaxed max-w-prose">
-              Pull GPay, PhonePe, Paytm, or HDFC statements from Gmail in 1 click or drop them straight here. Self-transfers and duplicate UTRs merge inside your browser tab into 15 shareable story cards.
+              Drop GPay, PhonePe, Paytm, or HDFC statements straight here. Self-transfers and duplicate UTRs merge inside your browser tab into 15 shareable story cards.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

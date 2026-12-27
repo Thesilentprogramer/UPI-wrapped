@@ -19,10 +19,8 @@ import {
   Loader2,
   Lock,
   LockOpen,
-  Mail,
   Merge,
   QrCode,
-  Settings2,
   Share2,
   ShieldAlert,
   TableProperties,
@@ -33,16 +31,7 @@ import {
 import { SOURCE_LABELS, type UploadedFileStatus } from '../../types/wrapped';
 import { ExportGuideTabs } from '../upload/ExportGuideTabs';
 import { HoldToConfirmButton } from '../ui/HoldToConfirmButton';
-import {
-  downloadGmailAttachmentAsFile,
-  getSavedGoogleClientId,
-  listStatementEmails,
-  requestGmailAccessToken,
-  revokeGmailToken,
-  saveGoogleClientId,
-  type GmailStatementAttachment,
-} from '../../ingestion/gmailFetcher';
-import { DIRECT_LAUNCHERS, GOOGLE_CLOUD_CREDENTIALS_URL } from '../../ingestion/directLaunchers';
+import { DIRECT_LAUNCHERS } from '../../ingestion/directLaunchers';
 import type { BeforeInstallPromptEvent } from '../../ingestion/shareTarget';
 
 interface StatementDropzoneProps {
@@ -67,7 +56,6 @@ interface StatementDropzoneProps {
   onImportVaultBackup: (file: File) => void;
   onClearVault: () => void;
   onPanicWipe: () => void;
-  onGmailTokenChange?: (token: string | null) => void;
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPwa: () => void;
   sharedNotice: string | null;
@@ -102,7 +90,6 @@ export function StatementDropzone({
   onImportVaultBackup,
   onClearVault,
   onPanicWipe,
-  onGmailTokenChange,
   installPrompt,
   onInstallPwa,
   sharedNotice,
@@ -138,15 +125,6 @@ export function StatementDropzone({
     return `${fmt(startIso)} – ${fmt(endIso)}`;
   };
 
-  // Gmail Auto-Fetch state
-  const [clientId, setClientId] = useState<string>(() => getSavedGoogleClientId());
-  const [showClientSetup, setShowClientSetup] = useState(false);
-  const [gmailToken, setGmailToken] = useState<string | null>(null);
-  const [lookbackMonths, setLookbackMonths] = useState<6 | 12>(12);
-  const [gmailStatus, setGmailStatus] = useState<'idle' | 'connecting' | 'scanning' | 'importing'>('idle');
-  const [gmailError, setGmailError] = useState<string | null>(null);
-  const [gmailItems, setGmailItems] = useState<GmailStatementAttachment[]>([]);
-  const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
 
   const [pasteText, setPasteText] = useState('');
   const [showGuide, setShowGuide] = useState(false);
@@ -156,62 +134,6 @@ export function StatementDropzone({
     setIsDragging(false);
     const list = Array.from(e.dataTransfer.files);
     if (list.length > 0) onFilesSelected(list);
-  };
-
-  const handleConnectGmail = async () => {
-    setGmailError(null);
-    const trimmed = clientId.trim();
-    if (!trimmed) {
-      setShowClientSetup(true);
-      setGmailError('Paste your Google OAuth Client ID once below to enable 1-click Gmail Auto-Fetch.');
-      return;
-    }
-    saveGoogleClientId(trimmed);
-    try {
-      setGmailStatus('connecting');
-      const token = gmailToken || (await requestGmailAccessToken(trimmed));
-      setGmailToken(token);
-      onGmailTokenChange?.(token);
-      setGmailStatus('scanning');
-      const found = await listStatementEmails(token, lookbackMonths);
-      setGmailItems(found);
-      if (found.length === 0) {
-        setGmailError(`No statement PDF/CSV/Excel attachments found in the last ${lookbackMonths} months.`);
-      }
-    } catch (err) {
-      setGmailError(err instanceof Error ? err.message : 'Unable to connect to Gmail.');
-    } finally {
-      setGmailStatus('idle');
-    }
-  };
-
-  const handleDisconnectGmail = () => {
-    if (gmailToken) revokeGmailToken(gmailToken);
-    setGmailToken(null);
-    onGmailTokenChange?.(null);
-    setGmailItems([]);
-    setImportedIds(new Set());
-    setGmailError(null);
-  };
-
-  const handleImportGmailItems = async (items: GmailStatementAttachment[]) => {
-    if (!gmailToken || items.length === 0) return;
-    setGmailStatus('importing');
-    setGmailError(null);
-    try {
-      const downloaded: File[] = [];
-      for (const item of items) {
-        if (importedIds.has(item.id)) continue;
-        const f = await downloadGmailAttachmentAsFile(gmailToken, item);
-        downloaded.push(f);
-        setImportedIds((prev) => new Set(prev).add(item.id));
-      }
-      if (downloaded.length > 0) onFilesSelected(downloaded);
-    } catch (err) {
-      setGmailError(err instanceof Error ? err.message : 'Failed to download attachment.');
-    } finally {
-      setGmailStatus('idle');
-    }
   };
 
   const handlePasteFromClipboard = async () => {
@@ -237,7 +159,7 @@ export function StatementDropzone({
             Multi-Statement Dropzone
           </h1>
           <p className="text-sm text-on-surface-variant">
-            Pull straight from Gmail in 1 click, drop PDFs/CSVs together, or paste copied rows — everything parses locally.
+            Drop PDFs and CSVs together, or paste copied rows — everything parses locally.
           </p>
         </div>
 
@@ -271,7 +193,7 @@ export function StatementDropzone({
 
       {/* Main 7/5 Bento Grid matching Stitch StatementDropzone.html */}
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left 7 cols: Dropzone + 1-Click Gmail Auto-Fetch + Smart Paste */}
+        {/* Left 7 cols: Dropzone + Smart Paste */}
         <div className="lg:col-span-7 flex flex-col gap-5">
           <section className="bg-surface-container border border-outline-variant rounded-[24px] p-6 flex flex-col gap-5">
             <div
@@ -377,145 +299,6 @@ export function StatementDropzone({
             </div>
           </section>
 
-          {/* 1-Click Gmail Auto-Fetch */}
-          <section className="bg-surface-container border border-outline-variant rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <span className="w-10 h-10 shrink-0 rounded-xl bg-primary-container text-primary flex items-center justify-center">
-                  <Mail className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-on-surface">
-                    1-Click Gmail Auto-Fetch
-                  </h2>
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    Browser-only OAuth (<code className="font-mono text-on-surface">gmail.readonly</code>) finds bank &amp; UPI e-statements directly in your tab.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <select
-                  value={lookbackMonths}
-                  onChange={(e) => setLookbackMonths(Number(e.target.value) as 6 | 12)}
-                  aria-label="Gmail lookback"
-                  className="rounded-full border border-outline-variant bg-surface-container-low px-3 py-2 text-xs font-semibold text-on-surface focus:border-primary focus:outline-none"
-                >
-                  <option value={6}>6m</option>
-                  <option value={12}>12m</option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={handleConnectGmail}
-                  disabled={gmailStatus !== 'idle'}
-                  className="press-scale inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-60"
-                >
-                  {(gmailStatus === 'connecting' || gmailStatus === 'scanning') && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  )}
-                  {gmailToken ? 'Rescan' : 'Connect Gmail'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowClientSetup((v) => !v)}
-                  className="press-scale rounded-full border border-outline-variant bg-surface-container-high p-2 text-on-surface-variant hover:text-white"
-                  aria-label="Configure Google OAuth Client ID"
-                >
-                  <Settings2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {showClientSetup && (
-              <div className="rounded-xl bg-surface-container-low border border-outline-variant p-4 space-y-2.5 text-xs">
-                <p className="font-semibold text-on-surface">Bring-your-own Google OAuth Client ID</p>
-                <p className="text-on-surface-variant leading-relaxed">
-                  Add <code className="font-mono text-primary">{typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173'}</code> to Authorized JS Origins in Google Cloud Console.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={clientId}
-                    onChange={(e) => {
-                      setClientId(e.target.value);
-                      saveGoogleClientId(e.target.value);
-                    }}
-                    placeholder="1234567890-abc.apps.googleusercontent.com"
-                    className="flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-                  />
-                  <a
-                    href={GOOGLE_CLOUD_CREDENTIALS_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="press-scale inline-flex items-center justify-center gap-1.5 rounded-lg bg-surface-container-high px-3 py-2 font-semibold text-on-surface"
-                  >
-                    Console <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </div>
-            )}
-
-            {gmailError && (
-              <p className="text-xs text-coral bg-coral/10 border border-coral/25 rounded-lg px-3 py-2">
-                {gmailError}
-              </p>
-            )}
-
-            {gmailItems.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-outline-variant">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-on-surface tabular-nums">
-                    Found {gmailItems.length} attachments
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleImportGmailItems(gmailItems)}
-                      disabled={gmailStatus === 'importing'}
-                      className="press-scale rounded-full bg-primary px-3 py-1 font-bold text-on-primary"
-                    >
-                      {gmailStatus === 'importing' ? 'Importing…' : 'Import All'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDisconnectGmail}
-                      className="press-scale text-on-surface-variant hover:text-white"
-                    >
-                      Disconnect
-                    </button>
-                  </div>
-                </div>
-                <div className="max-h-48 overflow-y-auto clean-scroll divide-y divide-[#2F3130] rounded-xl border border-outline-variant bg-surface-container-low">
-                  {gmailItems.map((item) => {
-                    const done = importedIds.has(item.id);
-                    return (
-                      <div key={item.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-on-surface truncate">{item.fileName}</p>
-                          <p className="text-on-surface-variant truncate">
-                            {item.subject} {item.size > 0 && `• ${formatBytes(item.size)}`}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={done || gmailStatus === 'importing'}
-                          onClick={() => handleImportGmailItems([item])}
-                          className={`press-scale shrink-0 rounded-full px-3 py-1 font-semibold ${
-                            done ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface hover:bg-surface-container-highest'
-                          }`}
-                        >
-                          {done ? 'Done' : 'Import'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </section>
-
           {/* Smart Paste */}
           <section className="bg-surface-container border border-outline-variant rounded-[24px] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -580,7 +363,7 @@ export function StatementDropzone({
 
             {files.length === 0 ? (
               <div className="rounded-[14px] border border-dashed border-outline-variant bg-surface-container-low p-6 text-center text-xs text-on-surface-variant">
-                Files you drop, import from Gmail, or paste appear here with live local parsing status.
+                Files you drop or paste appear here with live local parsing status.
               </div>
             ) : (
               <div className="flex flex-col gap-3">
@@ -904,7 +687,7 @@ export function StatementDropzone({
 
             <div className="flex items-center justify-between gap-3 border-t border-outline-variant/60 pt-3">
               <span className="text-[11px] text-on-surface-variant">
-                Hold to wipe IndexedDB, CacheStorage, local prefs &amp; Gmail token.
+                Hold to wipe IndexedDB, CacheStorage &amp; local prefs.
               </span>
               <HoldToConfirmButton
                 label="Hold to Wipe"

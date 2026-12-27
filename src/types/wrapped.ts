@@ -6,7 +6,6 @@ export type StatementSource =
   | 'bank_pdf'
   | 'takeout'
   | 'clipboard'
-  | 'gmail'
   | 'share_target'
   | 'demo';
 
@@ -284,7 +283,6 @@ export const SOURCE_LABELS: Record<StatementSource, string> = {
   bank_pdf: 'Bank PDF',
   takeout: 'Google Takeout',
   clipboard: 'Smart Paste',
-  gmail: 'Gmail Auto-Fetch',
   share_target: 'Share Sheet',
   demo: 'Demo Data',
 };
