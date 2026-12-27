@@ -4,9 +4,11 @@ import {
   motion,
   useMotionValue,
   useReducedMotion,
+  useSpring,
   useTransform,
   type PanInfo,
 } from 'framer-motion';
+import confetti from 'canvas-confetti';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -65,11 +67,78 @@ export function StoryCarousel({
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [exportState, setExportState] = useState<'idle' | 'single' | 'zip' | 'share'>('idle');
+  // True while an in-card detail panel is open (e.g. holding a face on the circle).
+  const [isInspecting, setIsInspecting] = useState(false);
+  // The anthem player loads only on an explicit tap, so nothing hits YouTube first.
+  const [anthemPlaying, setAnthemPlaying] = useState(false);
 
   const dragX = useMotionValue(0);
   const dragRotate = useTransform(dragX, [-180, 0, 180], [-5, 0, 5]);
+  const [isFinePointer, setIsFinePointer] = useState(false);
+  const rawTiltX = useMotionValue(0);
+  const rawTiltY = useMotionValue(0);
+  const tiltX = useSpring(rawTiltX, { stiffness: 140, damping: 18 });
+  const tiltY = useSpring(rawTiltY, { stiffness: 140, damping: 18 });
+  const glareX = useMotionValue(50);
+  const glareY = useMotionValue(50);
+  const glareOpacity = useMotionValue(0);
+  const glareSpringOpacity = useSpring(glareOpacity, { stiffness: 180, damping: 24 });
+  const glareBg = useTransform(
+    [glareX, glareY],
+    ([gx, gy]: number[]) =>
+      `radial-gradient(circle 220px at ${gx}% ${gy}%, rgba(255,255,255,0.16), transparent 72%)`
+  );
+  const confettiFiredRef = useRef(false);
   const exportRefs = useRef<Array<HTMLDivElement | null>>([]);
   const total = STITCH_CARDS.length;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const sync = () => setIsFinePointer(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  // One-time celebratory confetti burst on reaching Card 14 (Final Verdict)
+  useEffect(() => {
+    const activeCard = STITCH_CARDS[index];
+    if (activeCard?.id === '14-verdict' && !confettiFiredRef.current && !shouldReduceMotion) {
+      confettiFiredRef.current = true;
+      try {
+        void confetti({
+          particleCount: 34,
+          spread: 58,
+          startVelocity: 28,
+          origin: { y: 0.56 },
+          colors: ['#A3F738', '#F9E836', '#A5EAFF', '#F1F1EF'],
+          disableForReducedMotion: true,
+        });
+      } catch {
+        // Ignore canvas restrictions in headless browsers
+      }
+    }
+  }, [index, shouldReduceMotion]);
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isFinePointer || shouldReduceMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    rawTiltY.set((px - 0.5) * 9);
+    rawTiltX.set((0.5 - py) * 9);
+    glareX.set(px * 100);
+    glareY.set(py * 100);
+    glareOpacity.set(1);
+  };
+
+  const handleCardPointerLeave = () => {
+    rawTiltX.set(0);
+    rawTiltY.set(0);
+    glareOpacity.set(0);
+  };
 
   useEffect(() => {
     setIndex(Math.max(0, Math.min(total - 1, initialIndex)));
@@ -108,7 +177,7 @@ export function StoryCarousel({
   );
 
   useEffect(() => {
-    if (!isAutoPlaying) return;
+    if (!isAutoPlaying || isInspecting) return;
     let rafId = 0;
     let last = performance.now();
     let elapsed = (progress / 100) * SLIDE_DURATION_MS;
@@ -133,7 +202,13 @@ export function StoryCarousel({
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, isAutoPlaying]);
+  }, [index, isAutoPlaying, isInspecting]);
+
+  // A detail panel never survives a slide change.
+  useEffect(() => {
+    setIsInspecting(false);
+    setAnthemPlaying(false);
+  }, [index]);
 
   // Keyboard navigation skips slide animations (high-frequency action)
   useEffect(() => {
@@ -285,33 +360,39 @@ export function StoryCarousel({
 
       {/* 3D Peek Stage */}
       <div className="relative z-10 flex items-center justify-center gap-5 w-full max-w-6xl">
-        {/* Left Peek Card (Desktop, touch-safe hover) */}
+        {/* Left Peek Card (Desktop, high-contrast matched poster stock) */}
         <aside
           role="button"
           tabIndex={0}
           onClick={() => prev('pointer')}
           onKeyDown={(e) => e.key === 'Enter' && prev('keyboard')}
           aria-label={`Jump to previous card: ${prevCard.title}`}
-          className="peek-card-left hidden lg:flex flex-col justify-between w-56 min-h-[410px] rounded-[24px] p-5 border border-outline-variant bg-surface-container text-on-surface cursor-pointer select-none shrink-0"
+          style={{
+            background: prevCard.posterBg,
+            color: prevCard.posterFg,
+            borderColor: prevCard.ruleColor,
+          }}
+          className="peek-card-left hidden lg:flex flex-col justify-between w-56 min-h-[410px] rounded-[22px] p-5 border cursor-pointer select-none shrink-0 relative overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-surface-container-highest px-2.5 py-1 text-[10px] font-semibold">PREVIOUS</span>
+          <div className="poster-grain absolute inset-0" aria-hidden="true" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span style={{ color: prevCard.mutedFg }} className="text-[10px] font-mono uppercase tracking-wider">Previous</span>
             <span
-              style={{ backgroundColor: prevCard.bgHex, color: prevCard.fgHex }}
+              style={{ backgroundColor: prevCard.accentHex, color: prevCard.surfaceTone === 'light' ? '#FFFFFF' : '#101210' }}
               className="w-8 h-8 rounded-full flex items-center justify-center"
             >
               <PrevIcon className="h-4 w-4" />
             </span>
           </div>
-          <div className="space-y-1.5 my-auto">
-            <p className="text-[10px] font-semibold text-on-surface-variant">{prevCard.kicker}</p>
-            <p className="font-display text-2xl font-extrabold tabular-nums leading-tight">
+          <div className="relative z-10 space-y-1.5 my-auto">
+            <p style={{ color: prevCard.mutedFg }} className="text-[10px] font-mono lowercase">{prevCard.kicker}</p>
+            <p className="font-display text-2xl font-black tabular-nums leading-tight">
               {prevCard.getMetric(summary, hideAmounts, hideNames)}
             </p>
-            <p className="text-xs text-on-surface-variant line-clamp-2">{prevCard.getSub(summary, hideAmounts, hideNames)}</p>
+            <p style={{ color: prevCard.mutedFg }} className="text-xs line-clamp-2">{prevCard.getSub(summary, hideAmounts, hideNames)}</p>
           </div>
-          <div className="pt-3 border-t border-outline-variant flex items-center justify-between text-[11px] text-on-surface-variant">
-            <span>{prevCard.badgeText.split('•')[0].trim()}</span>
+          <div style={{ borderColor: prevCard.ruleColor, color: prevCard.mutedFg }} className="relative z-10 pt-3 border-t flex items-center justify-between text-[10px] font-mono">
+            <span>{prevCard.badgeText}</span>
             <ArrowLeft className="h-3.5 w-3.5" />
           </div>
         </aside>
@@ -353,55 +434,99 @@ export function StoryCarousel({
             })}
           </div>
 
-          <div className="relative w-full h-[min(72vh,640px)] aspect-[9/16]">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={active.id}
-                initial={
-                  isInstant
-                    ? { opacity: 0 }
-                    : { opacity: 0, transform: `translateX(${navDirection > 0 ? 28 : -28}px) scale(0.96)` }
-                }
-                animate={
-                  isInstant
-                    ? { opacity: 1 }
-                    : { opacity: 1, transform: 'translateX(0px) scale(1)' }
-                }
-                exit={
-                  isInstant
-                    ? { opacity: 0 }
-                    : { opacity: 0, transform: `translateX(${navDirection > 0 ? -24 : 24}px) scale(0.96)` }
-                }
-                transition={slideTransition}
-                style={shouldReduceMotion ? undefined : { x: dragX, rotate: dragRotate }}
-                drag={shouldReduceMotion ? false : 'x'}
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.22}
-                onDragEnd={handleDragEnd}
-                className="w-full h-full cursor-grab active:cursor-grabbing touch-pan-y"
-              >
-                <StitchStoryCard
-                  card={active}
-                  summary={summary}
-                  hideAmounts={hideAmounts}
-                  hideNames={hideNames}
-                  roastLevel={roastLevel}
-                />
-              </motion.div>
-            </AnimatePresence>
+          <div
+            className="relative w-full h-[min(72vh,640px)] aspect-[9/16]"
+            style={{ perspective: isFinePointer && !shouldReduceMotion ? '1100px' : undefined }}
+            onPointerMove={handleCardPointerMove}
+            onPointerLeave={handleCardPointerLeave}
+          >
+            <motion.div
+              style={
+                isFinePointer && !shouldReduceMotion
+                  ? { rotateX: tiltX, rotateY: tiltY, transformStyle: 'preserve-3d' }
+                  : undefined
+              }
+              className="relative w-full h-full"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={active.id}
+                  initial={
+                    isInstant
+                      ? { opacity: 0 }
+                      : {
+                          opacity: 0,
+                          filter: 'blur(2px)',
+                          transform: `translateX(${navDirection > 0 ? 26 : -26}px) scale(0.96)`,
+                        }
+                  }
+                  animate={
+                    isInstant
+                      ? { opacity: 1 }
+                      : {
+                          opacity: 1,
+                          filter: 'blur(0px)',
+                          transform: 'translateX(0px) scale(1)',
+                        }
+                  }
+                  exit={
+                    isInstant
+                      ? { opacity: 0 }
+                      : {
+                          opacity: 0,
+                          filter: 'blur(2px)',
+                          transform: `translateX(${navDirection > 0 ? -24 : 24}px) scale(0.96)`,
+                        }
+                  }
+                  transition={slideTransition}
+                  style={shouldReduceMotion ? undefined : { x: dragX, rotate: dragRotate }}
+                  drag={shouldReduceMotion ? false : 'x'}
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.22}
+                  onDragEnd={handleDragEnd}
+                  className={`relative w-full h-full cursor-grab active:cursor-grabbing touch-pan-y ${
+                    active.interactive ? 'z-20' : ''
+                  }`}
+                >
+                  <StitchStoryCard
+                    card={active}
+                    summary={summary}
+                    hideAmounts={hideAmounts}
+                    hideNames={hideNames}
+                    roastLevel={roastLevel}
+                    onInspectChange={setIsInspecting}
+                  />
+                  {/* Fine-pointer cursor-tracking specular foil sheen */}
+                  {isFinePointer && !shouldReduceMotion && (
+                    <motion.div
+                      aria-hidden="true"
+                      style={{ background: glareBg, opacity: glareSpringOpacity }}
+                      className="pointer-events-none absolute inset-0 rounded-[24px] z-30"
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </motion.div>
 
-            {/* Tap left/right zones */}
+            {/* Tap left/right zones. An interactive card keeps its own taps:
+                swipe, arrows, dots and keyboard still navigate. */}
             <button
               type="button"
               onClick={() => prev('pointer')}
               aria-label="Tap left for previous card"
-              className="absolute inset-y-0 left-0 w-[26%] z-20 bg-transparent focus:outline-none cursor-pointer"
+              tabIndex={active.interactive ? -1 : 0}
+              className={`absolute inset-y-0 left-0 w-[26%] bg-transparent focus:outline-none cursor-pointer ${
+                active.interactive ? 'z-0 pointer-events-none' : 'z-20'
+              }`}
             />
             <button
               type="button"
               onClick={() => next('pointer')}
               aria-label="Tap right for next card"
-              className="absolute inset-y-0 right-0 w-[26%] z-20 bg-transparent focus:outline-none cursor-pointer"
+              tabIndex={active.interactive ? -1 : 0}
+              className={`absolute inset-y-0 right-0 w-[26%] bg-transparent focus:outline-none cursor-pointer ${
+                active.interactive ? 'z-0 pointer-events-none' : 'z-20'
+              }`}
             />
           </div>
         </div>
@@ -416,33 +541,39 @@ export function StoryCarousel({
           <ChevronRight className="h-5 w-5" />
         </button>
 
-        {/* Right Peek Card (Desktop, touch-safe hover) */}
+        {/* Right Peek Card (Desktop, high-contrast matched poster stock) */}
         <aside
           role="button"
           tabIndex={0}
           onClick={() => next('pointer')}
           onKeyDown={(e) => e.key === 'Enter' && next('keyboard')}
           aria-label={`Jump to next card: ${nextCard.title}`}
-          className="peek-card-right hidden lg:flex flex-col justify-between w-56 min-h-[410px] rounded-[24px] p-5 border border-outline-variant bg-surface-container text-on-surface cursor-pointer select-none shrink-0"
+          style={{
+            background: nextCard.posterBg,
+            color: nextCard.posterFg,
+            borderColor: nextCard.ruleColor,
+          }}
+          className="peek-card-right hidden lg:flex flex-col justify-between w-56 min-h-[410px] rounded-[22px] p-5 border cursor-pointer select-none shrink-0 relative overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-surface-container-highest px-2.5 py-1 text-[10px] font-semibold">UP NEXT</span>
+          <div className="poster-grain absolute inset-0" aria-hidden="true" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span style={{ color: nextCard.mutedFg }} className="text-[10px] font-mono uppercase tracking-wider">Up next</span>
             <span
-              style={{ backgroundColor: nextCard.bgHex, color: nextCard.fgHex }}
+              style={{ backgroundColor: nextCard.accentHex, color: nextCard.surfaceTone === 'light' ? '#FFFFFF' : '#101210' }}
               className="w-8 h-8 rounded-full flex items-center justify-center"
             >
               <NextIcon className="h-4 w-4" />
             </span>
           </div>
-          <div className="space-y-1.5 my-auto">
-            <p className="text-[10px] font-semibold text-on-surface-variant">{nextCard.kicker}</p>
-            <p className="font-display text-2xl font-extrabold tabular-nums leading-tight">
+          <div className="relative z-10 space-y-1.5 my-auto">
+            <p style={{ color: nextCard.mutedFg }} className="text-[10px] font-mono lowercase">{nextCard.kicker}</p>
+            <p className="font-display text-2xl font-black tabular-nums leading-tight">
               {nextCard.getMetric(summary, hideAmounts, hideNames)}
             </p>
-            <p className="text-xs text-on-surface-variant line-clamp-2">{nextCard.getSub(summary, hideAmounts, hideNames)}</p>
+            <p style={{ color: nextCard.mutedFg }} className="text-xs line-clamp-2">{nextCard.getSub(summary, hideAmounts, hideNames)}</p>
           </div>
-          <div className="pt-3 border-t border-outline-variant flex items-center justify-between text-[11px] text-on-surface-variant">
-            <span>{nextCard.badgeText.split('•')[0].trim()}</span>
+          <div style={{ borderColor: nextCard.ruleColor, color: nextCard.mutedFg }} className="relative z-10 pt-3 border-t flex items-center justify-between text-[10px] font-mono">
+            <span>{nextCard.badgeText}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
         </aside>
@@ -473,16 +604,28 @@ export function StoryCarousel({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {anthem.youtubeEmbedUrl && !anthemPlaying && (
+                <button
+                  type="button"
+                  onClick={() => setAnthemPlaying(true)}
+                  className="press-scale inline-flex items-center gap-1.5 rounded-full bg-[#FF0033] px-3.5 py-1.5 text-xs font-bold text-white"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Play here
+                </button>
+              )}
+              {anthemPlaying && (
+                <button
+                  type="button"
+                  onClick={() => setAnthemPlaying(false)}
+                  className="press-scale inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-high px-3.5 py-1.5 text-xs font-semibold text-on-surface"
+                >
+                  <Pause className="h-3 w-3" />
+                  Stop
+                </button>
+              )}
               <a
-                href={anthem.spotifySearchUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="press-scale inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-bold text-[#0D0F0E]"
-              >
-                Spotify <ExternalLink className="h-3 w-3" />
-              </a>
-              <a
-                href={anthem.youtubeSearchUrl}
+                href={anthem.youtubeWatchUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="press-scale inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-high px-3.5 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-highest"
@@ -490,6 +633,20 @@ export function StoryCarousel({
                 YouTube <ExternalLink className="h-3 w-3" />
               </a>
             </div>
+            {anthemPlaying && anthem.youtubeEmbedUrl && (
+              <div className="w-full">
+                <iframe
+                  src={anthem.youtubeEmbedUrl}
+                  title={`${anthem.title} by ${anthem.artist}`}
+                  allow="autoplay; encrypted-media"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="w-full aspect-video rounded-xl border border-outline-variant"
+                />
+                <p className="pt-1.5 text-[10px] text-on-surface-variant">
+                  Plays from YouTube, no account needed. Your statement data never leaves this device.
+                </p>
+              </div>
+            )}
           </div>
         );
       })()}
