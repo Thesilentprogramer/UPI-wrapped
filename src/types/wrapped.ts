@@ -71,6 +71,8 @@ export interface UploadedFileStatus {
   txCount?: number;
   error?: string;
   passwordHint?: string;
+  // True once a supplied password was rejected, so the form can say so.
+  passwordAttemptFailed?: boolean;
   diagnostics?: ParseDiagnostics;
   previewRows?: Array<Array<string | number | null>>;
   rawFile: File;

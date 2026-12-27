@@ -254,6 +254,8 @@ export default function App() {
                     status: 'needs_password',
                     error: err.message,
                     passwordHint: getPasswordHintForFile(file.name),
+                    // pdf.js code 2 means a password was supplied and rejected.
+                    passwordAttemptFailed: err.code === 2,
                   }
                 : f
             )

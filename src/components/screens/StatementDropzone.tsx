@@ -11,6 +11,8 @@ import {
   Database,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   HardDrive,
   KeyRound,
@@ -109,7 +111,17 @@ export function StatementDropzone({
   const backupInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [passwordDrafts, setPasswordDrafts] = useState<Record<string, string>>({});
+  const [revealedPasswordIds, setRevealedPasswordIds] = useState<Set<string>>(new Set());
   const [expandedSkippedIds, setExpandedSkippedIds] = useState<Set<string>>(new Set());
+
+  const togglePasswordReveal = (fileId: string) => {
+    setRevealedPasswordIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  };
 
   const toggleSkipped = (fileId: string) => {
     setExpandedSkippedIds((prev) => {
@@ -702,22 +714,56 @@ export function StatementDropzone({
                           if (pwd) onUnlockPdf(file.id, pwd);
                         }}
                       >
+                        {file.passwordAttemptFailed && (
+                          <p
+                            role="alert"
+                            className="flex items-center gap-1.5 text-[11px] font-semibold text-coral"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            {file.error || 'Incorrect PDF password. Please try again.'}
+                          </p>
+                        )}
                         <p className="text-[11px] text-on-surface-variant">
                           {file.passwordHint || 'Usually Customer ID, mobile number, or DDMMYYYY.'}
                         </p>
                         <div className="flex items-center gap-2">
-                          <input
-                            type="password"
-                            value={passwordDrafts[file.id] || ''}
-                            onChange={(e) =>
-                              setPasswordDrafts((prev) => ({ ...prev, [file.id]: e.target.value }))
-                            }
-                            placeholder="PDF password"
-                            className="flex-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-xs text-on-surface focus:border-primary focus:outline-none"
-                          />
+                          <div className="relative flex-1">
+                            <input
+                              type={revealedPasswordIds.has(file.id) ? 'text' : 'password'}
+                              value={passwordDrafts[file.id] || ''}
+                              onChange={(e) =>
+                                setPasswordDrafts((prev) => ({ ...prev, [file.id]: e.target.value }))
+                              }
+                              autoFocus
+                              autoComplete="off"
+                              aria-label={`Password for ${file.fileName}`}
+                              aria-invalid={file.passwordAttemptFailed || undefined}
+                              placeholder="PDF password"
+                              className={`w-full rounded-lg border bg-surface-container-lowest py-2 pl-3 pr-9 font-mono text-xs text-on-surface focus:outline-none ${
+                                file.passwordAttemptFailed
+                                  ? 'border-coral focus:border-coral'
+                                  : 'border-outline-variant focus:border-primary'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => togglePasswordReveal(file.id)}
+                              aria-label={
+                                revealedPasswordIds.has(file.id) ? 'Hide password' : 'Show password'
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
+                            >
+                              {revealedPasswordIds.has(file.id) ? (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
                           <button
                             type="submit"
-                            className="press-scale rounded-full bg-secondary text-on-secondary px-4 py-2 text-xs font-bold"
+                            disabled={!(passwordDrafts[file.id] || '').trim()}
+                            className="press-scale rounded-full bg-secondary text-on-secondary px-4 py-2 text-xs font-bold disabled:opacity-40"
                           >
                             Unlock
                           </button>
