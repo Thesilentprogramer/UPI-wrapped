@@ -69,8 +69,10 @@ export function StoryCarousel({
   const [exportState, setExportState] = useState<'idle' | 'single' | 'zip' | 'share'>('idle');
   // True while an in-card detail panel is open (e.g. holding a face on the circle).
   const [isInspecting, setIsInspecting] = useState(false);
-  // The anthem player loads only on an explicit tap, so nothing hits YouTube first.
+  // The anthem starts itself on the verdict card. anthemStopped records a
+  // deliberate Stop so it does not restart every time that card comes back.
   const [anthemPlaying, setAnthemPlaying] = useState(false);
+  const [anthemStopped, setAnthemStopped] = useState(false);
 
   const dragX = useMotionValue(0);
   const dragRotate = useTransform(dragX, [-180, 0, 180], [-5, 0, 5]);
@@ -177,7 +179,8 @@ export function StoryCarousel({
   );
 
   useEffect(() => {
-    if (!isAutoPlaying || isInspecting) return;
+    // A 5.5s slide would cut the anthem off a few bars in, so hold on it.
+    if (!isAutoPlaying || isInspecting || anthemPlaying) return;
     let rafId = 0;
     let last = performance.now();
     let elapsed = (progress / 100) * SLIDE_DURATION_MS;
@@ -202,13 +205,14 @@ export function StoryCarousel({
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, isAutoPlaying, isInspecting]);
+  }, [index, isAutoPlaying, isInspecting, anthemPlaying]);
 
-  // A detail panel never survives a slide change.
+  // A detail panel never survives a slide change. The anthem, by contrast,
+  // arms itself on the verdict card and tears down on every other one.
   useEffect(() => {
     setIsInspecting(false);
-    setAnthemPlaying(false);
-  }, [index]);
+    setAnthemPlaying(STITCH_CARDS[index]?.id === '14-verdict' && !anthemStopped);
+  }, [index, anthemStopped]);
 
   // Keyboard navigation skips slide animations (high-frequency action)
   useEffect(() => {
@@ -607,17 +611,23 @@ export function StoryCarousel({
               {anthem.youtubeEmbedUrl && !anthemPlaying && (
                 <button
                   type="button"
-                  onClick={() => setAnthemPlaying(true)}
+                  onClick={() => {
+                    setAnthemStopped(false);
+                    setAnthemPlaying(true);
+                  }}
                   className="press-scale inline-flex items-center gap-1.5 rounded-full bg-[#FF0033] px-3.5 py-1.5 text-xs font-bold text-white"
                 >
                   <Play className="h-3 w-3 fill-current" />
-                  Play here
+                  Play anthem
                 </button>
               )}
               {anthemPlaying && (
                 <button
                   type="button"
-                  onClick={() => setAnthemPlaying(false)}
+                  onClick={() => {
+                    setAnthemStopped(true);
+                    setAnthemPlaying(false);
+                  }}
                   className="press-scale inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-high px-3.5 py-1.5 text-xs font-semibold text-on-surface"
                 >
                   <Pause className="h-3 w-3" />
@@ -643,7 +653,8 @@ export function StoryCarousel({
                   className="w-full aspect-video rounded-xl border border-outline-variant"
                 />
                 <p className="pt-1.5 text-[10px] text-on-surface-variant">
-                  Plays from YouTube, no account needed. Your statement data never leaves this device.
+                  Starts on its own — hit Stop to silence it. Streams from YouTube (no
+                  cookies, no account). Your statement data never leaves this device.
                 </p>
               </div>
             )}
